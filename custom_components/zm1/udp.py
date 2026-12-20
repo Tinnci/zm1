@@ -9,7 +9,7 @@ import socket
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 try:
     from .protocol import (
@@ -48,7 +48,7 @@ class ZM1TimeoutError(ZM1Error):
 class _UDPListener(asyncio.DatagramProtocol):
     """One socket per event loop and local address, shared by all devices."""
 
-    _listeners: dict[tuple[asyncio.AbstractEventLoop, str, int], _UDPListener] = {}
+    _listeners: ClassVar[dict[tuple[asyncio.AbstractEventLoop, str, int], _UDPListener]] = {}
 
     def __init__(self, key: tuple[asyncio.AbstractEventLoop, str, int]) -> None:
         self.key = key
@@ -239,7 +239,7 @@ class ZM1UDPClient:
                 self._response = {}
 
     def _handle_report(self, payload: dict[str, Any], addr: tuple[str, int], received_at: datetime) -> None:
-        if payload.get("mac") != self.mac or (self.host and addr[0] != self.host):
+        if payload.get("mac") != self.mac or (self.host and _is_ipv4(self.host) and addr[0] != self.host):
             return
         self.host = addr[0]
         self.last_received_monotonic = time.monotonic()
@@ -294,6 +294,14 @@ class ZM1UDPClient:
     async def start_ota(self, ota_url: str) -> dict[str, Any]:
         """Send an OTA request once; its echo does not prove update completion."""
         return await self.send({"setting": {"ota": ota_url}})
+
+
+def _is_ipv4(value: str) -> bool:
+    try:
+        socket.inet_aton(value)
+    except OSError:
+        return False
+    return True
 
 
 def _matches_reported_value(value: Any, expected: Any) -> bool:
